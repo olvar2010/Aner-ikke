@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<title>Guitar Lab – Full Version</title>
+
+<style>
+body {
+    font-family: system-ui, Arial;
+    background: #0a0a0a;
+    color: #eee;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+h1 {
+    color: #4caf50;
+}
+
+label {
+    margin-top: 12px;
+    display: block;
+}
+
+input, select, button {
+    width: 100%;
+    padding: 8px;
+    background: #1e1e1e;
+    color: #fff;
+    border: 1px solid #444;
+    margin-top: 5px;
+}
+
+button {
+    background: #4caf50;
+    cursor: pointer;
+    margin-top: 15px;
+}
+
+button:hover {
+    background: #45a049;
+}
+
+.controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+}
+
+.checks {
+    display: flex;
+    gap: 15px;
+    margin-top: 10px;
+}
+
+pre {
+    background: #000;
+    padding: 15px;
+    margin-top: 20px;
+    overflow-x: auto;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>🎸 Guitar Lab – Full Version</h1>
+
+<label>Inspirert av artist / band</label>
+<input id="artist" placeholder="Metallica, Gojira, Foo Fighters">
+
+<div class="controls">
+    <div>
+        <label>Stil</label>
+        <select id="style">
+            <option value="metal">Metal</option>
+            <option value="rock">Rock</option>
+            <option value="blues">Blues</option>
+            <option value="pop">Pop</option>
+        </select>
+    </div>
+
+    <div>
+        <label>Tuning</label>
+        <select id="tuning">
+            <option value="standard">Standard (E)</option>
+            <option value="dropd">Drop D</option>
+        </select>
+    </div>
+
+    <div>
+        <label>Tempo (BPM)</label>
+        <input type="number" id="tempo" value="120">
+    </div>
+</div>
+
+<h3>🎛 Amp / Pedaler</h3>
+
+<div class="controls">
+    <div>
+        <label>Gain</label>
+        <input type="range" id="gain" min="0" max="1" step="0.01" value="0.6">
+    </div>
+    <div>
+        <label>Distortion</label>
+        <input type="range" id="drive" min="0" max="100" value="50">
+    </div>
+    <div>
+        <label>Tone</label>
+        <input type="range" id="tone" min="800" max="7000" value="3500">
+    </div>
+    <div>
+        <label>Master</label>
+        <input type="range" id="master" min="0" max="1" step="0.01" value="0.7">
+    </div>
+</div>
+
+<div class="checks">
+    <label><input type="checkbox" id="powerChord" checked> Power chords</label>
+    <label><input type="checkbox" id="palmMute"> Palm mute</label>
+    <label><input type="checkbox" id="metronome"> Metronom</label>
+</div>
+
+<button onclick="generate()">🎼 Generer riff</button>
+<button onclick="play()">▶ Spill av</button>
+<button onclick="exportMIDI()">💾 Eksporter MIDI</button>
+<button onclick="saveRiff()">💾 Lagre riff</button>
+<button onclick="loadRiff()">🔄 Last inn riff</button>
+<button onclick="shareRiff()">🔗 Del riff</button>
+
+<pre id="output"></pre>
+
+</div>
+
+<script>
+// Web Audio API context
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let riff = [];
+
+// Gitar tuning frekvenser (EADGBE / Drop D)
+const tunings = {
+    standard: [82.41, 110, 146.83, 196, 246.94, 329.63],
+    dropd: [73.42, 110, 146.83, 196, 246.94, 329.63]
+};
+
+// Skalaer for forskjellige stiler
+const scales = {
+    metal: [0, 3, 5, 6, 7],
+    rock: [0, 3, 5, 7],
+    blues: [0, 3, 5, 6, 7],
+    pop: [0, 2, 4, 7]
+};
+
+// Funksjon for å lage distortion-effekt
+function distortionCurve(amount) {
+    const k = amount * 10;
+    const curve = new Float32Array(44100);
+    for (let i = 0; i < curve.length; i++) {
+        const x = i * 2 / curve.length - 1;
+        curve[i] = (1 + k) * x / (1 + k * Math.abs(x));
+    }
+    return curve;
+}
+
+// Generer riff basert på stil og tuning
+function generate() {
+    const style = document.getElementById("style").value;
+    const scale = scales[style];
+    const length = 8;
+
+    riff = [];
+    let tab = [];
+
+    for (let i = 0; i < length; i++) {
+        let fret = scale[Math.floor(Math.random() * scale.length)];
+        riff.push(fret);
+        tab.push(fret);
+    }
+
+    document.getElementById("output").textContent =
+`e|----------------|
+B|----------------|
+G|----------------|
+D|----------------|
+A|----------------|
+E|-${tab.join("-")}----------|`;
+}
+
+// Funksjon for å spille metronom
+function playMetronome(bpm, beats) {
+    let t = audioCtx.currentTime;
+    let interval = 60 / bpm;
+
+    for (let i = 0; i < beats; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = 1000;
+        gain.gain.value = 0.2;
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.05);
+        t += interval;
+    }
+}
+
+// Funksjon for å spille riffet
+function play() {
+    const tuning = document.getElementById("tuning").value;
+    const tempo = +document.getElementById("tempo").value;
+    const gainVal = +document.getElementById("gain").value;
+    const drive = +document.getElementById("drive").value;
+    const tone = +document.getElementById("tone").value;
+    const master = +document.getElementById("master").value;
+    const power = document.getElementById("powerChord").checked;
+    const palm = document.getElementById("palmMute").checked;
+    const metro = document.getElementById("metronome").checked;
+
+    if (metro) playMetronome(tempo, riff.length);
+
+    let spacing = 60 / tempo;
+    let length = palm ? 0.05 : 0.18;
+    let t = audioCtx.currentTime;
+
+    riff.forEach(fret => {
+        tunings[tuning].forEach((base, i) => {
+            if (i === 1 && !power) return;
+
+            const freq = base * Math.pow(2, fret / 12);
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+            const dist = audioCtx.createWaveShaper();
+            const cab = audioCtx.createBiquadFilter();
+
+            osc.type = "sawtooth";
+            osc.frequency.value = freq;
+
+            dist.curve = distortionCurve(drive);
+            dist.oversample = "4x";
+
+            filter.type = "lowpass";
+            filter.frequency.value = tone;
+
+            cab.type = "peaking";
+            cab.frequency.value = 1200;
+            cab.gain.value = -6;
+
+            gainNode.gain.value = gainVal * master;
+
+            osc.connect(dist)
+               .connect(filter)
+               .connect(cab)
+               .connect(gainNode)
+               .connect(audioCtx.destination);
+
+            osc.start(t);
+            osc.stop(t + length);
+        });
+        t += spacing;
+    });
+}
+
+// Funksjon for å eksportere riff som MIDI
+function exportMIDI() {
+    const midi = new Midi();
+    const track = midi.addTrack();
+
+    riff.forEach((fret, idx) => {
+        const note = tunings[document.getElementById("tuning").value][0] * Math.pow(2, fret / 12);
+        const midiNote = 69 + 12 * Math.log2(note / 440);
+        const duration = 500;
+
+        track.addNote({
+            midi: Math.round(midiNote),
+            time: idx * (60 / +document.getElementById("tempo").value * 1000),
+            duration
+        });
+    });
+
+    const blob = new Blob([midi.toArray()], { type: 'audio/midi' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'riff.mid';
+    link.click();
+}
+
+// Funksjon for å lagre riff i LocalStorage
+function saveRiff() {
+    const riffData = JSON.stringify(riff);
+    localStorage.setItem('riff', riffData);
+    alert('Riff lagret!');
+}
+
+// Funksjon for å laste inn lagrede riff
+function loadRiff() {
+    const riffData = localStorage.getItem('riff');
+    if (riffData) {
+        riff = JSON.parse(riffData);
+        alert('Riff lastet!');
+        generate();
+    } else {
+        alert('Ingen riff lagret!');
+    }
+}
+
+// Funksjon for å dele riff via URL
+function shareRiff() {
+    const riffString = encodeURIComponent(JSON.stringify(riff));
+    const url = `${window.location.origin}?riff=${riffString}`;
+    prompt('Del denne URL-en', url);
+}
+
+// Funksjon for å laste riff fra URL
+function loadRiffFromURL() {
+    const params = new URLSearchParams(window.location.search);
+    const riffString = params.get('riff');
+    if (riffString) {
+        riff = JSON.parse(decodeURIComponent(riffString));
+        alert('Riff lastet!');
+        generate();
+    }
+}
+
+// Sjekk om det er riff i URL ved innlasting
+window.onload = loadRiffFromURL;
+</script>
+
+</body>
+</html>
